@@ -12,6 +12,7 @@ struct AvlSet
 struct AvlNode
 {
     int32_t key;
+    int64_t sum;
     size_t height;
     size_t size;
     AvlNode *left;
@@ -20,6 +21,8 @@ struct AvlNode
 };
 
 static bool avlnode_is_left(AvlNode *node);
+
+static int64_t avlnode_sum(AvlNode *node);
 
 static size_t avlnode_height(AvlNode *node);
 
@@ -149,13 +152,37 @@ static AvlNode *avlset_find(const AvlSet *set, int32_t key)
         return NULL;
     }
     AvlNode *node = set->root;
-    while (node != NULL)
+    while (node)
     {
         if (node->key == key)
         {
             return node;
         }
         node = (key < node->key) ? node->left : node->right;
+    }
+    return NULL;
+}
+
+static AvlNode *avlset_find_min(const AvlSet *set, int32_t key)
+{
+    if (!set)
+    {
+        return NULL;
+    }
+    AvlNode *node = set->root;
+    AvlNode *child;
+    while (node)
+    {
+        if (node->key == key)
+        {
+            return node;
+        }
+        child = (key < node->key) ? node->left : node->right;
+        if (!child)
+        {
+            return node;
+        }
+        node = child;
     }
     return NULL;
 }
@@ -329,10 +356,11 @@ uint32_t avlset_rank(const AvlSet *set, int32_t key)
 
 uint32_t avlset_range_count(const AvlSet *set, int32_t left, int32_t right)
 {
-    (void)set;
-    (void)left;
-    (void)right;
-    return 0; /* TODO */
+    if (left > right)
+    {
+        return 0;
+    }
+    return avlset_rank(set, right) - avlset_rank(set, left) + (avlset_exists(set, right) ? 1 : 0);
 }
 
 int64_t avlset_range_sum(const AvlSet *set, int32_t left, int32_t right)
@@ -340,6 +368,8 @@ int64_t avlset_range_sum(const AvlSet *set, int32_t left, int32_t right)
     (void)set;
     (void)left;
     (void)right;
+    AvlNode *min = avlset_find_min(set, left);
+    avlset_rank(set, min->key);
     return 0; /* TODO */
 }
 
@@ -354,6 +384,11 @@ static bool avlnode_is_left(AvlNode *node)
 {
     assert(node && node->parent);
     return node->key < node->parent->key;
+}
+
+static int64_t avlnode_sum(AvlNode *node)
+{
+    return !node ? 0 : node->sum;
 }
 
 static size_t avlnode_height(AvlNode *node)
@@ -374,6 +409,7 @@ static void avlnode_update(AvlNode *node)
     }
     size_t height_left = avlnode_height(node->left);
     size_t height_right = avlnode_height(node->right);
+    node->sum = node->key + avlnode_sum(node->left) + avlnode_sum(node->right);
     node->height = 1 + ((height_left > height_right) ? height_left : height_right);
     node->size = 1 + avlnode_size(node->left) + avlnode_size(node->right);
 }
@@ -463,6 +499,7 @@ static void avlnode_rebalance_up(AvlSet *set, AvlNode *node)
             {
                 node->left = avlnode_rotate_left(node->left, set);
             }
+
             node = avlnode_rotate_right(node, set);
         }
 
@@ -475,9 +512,9 @@ static void avlnode_rebalance_up(AvlSet *set, AvlNode *node)
             node = avlnode_rotate_left(node, set);
         }
 
-        if (node->parent == NULL)
+        else
         {
-            set->root = node;
+            avlnode_update(node);
         }
     }
 }
